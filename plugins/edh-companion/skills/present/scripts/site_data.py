@@ -645,6 +645,8 @@ def add_project(site, ws, group_override=None, look_cands=()):
                 ("Theme exceptions", [f"{e['card']}: {e['reason']} (approved by {e['approved_by']})" for e in pol.get("exceptions", [])]),
                 ("Open theme questions", pol.get("unresolved", [])),
                 ("Alternatives considered", [f"{x['option']}: {x['why']}" for x in brew.get("alternatives", [])]),
+                ("Swap packages", [f"{x['name']} ({x['when']}): in {', '.join(c['name'] for c in x['in'])}; out {', '.join(x['out'])}"
+                                   + ("" if x["status"] == "checked" else " (not checked yet)") for x in brew.get("swaps", [])]),
                 ("Proposed cuts", [f"{r['cut']}: {r['reason']} ({r['id']}, {r['status']})" for r in brew["recommendations"]
                                    if r.get("cut") and not r.get("add") and r["status"] != "rejected"]),
                 # the theme rules explain the badges, so they always show; PROJECT.md's own words only with --include-notes

@@ -467,6 +467,100 @@
         }
       }
     },
+    "swaps": {
+      "type": "array",
+      "description": "Side packages: small card-for-card swaps the player brings in for a kind of table (many wipes, go-wide decks, a slower pod). Not part of the accepted deck and not counted in deck_hash; each must be valid on its own against the current deck. companion.py validate checks them; companion.py swap-list prints the swapped list for deck_check.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "when",
+          "in",
+          "out",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^swap-[a-z0-9-]+$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string",
+            "description": "The table or situation that calls for it, in the player's terms."
+          },
+          "in": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "set": {
+                  "type": "string"
+                },
+                "collector_number": {
+                  "type": "string"
+                },
+                "finish": {
+                  "enum": [
+                    "nonfoil",
+                    "foil",
+                    "etched"
+                  ]
+                },
+                "role": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "out": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "Deck card names, one per card coming in."
+          },
+          "why": {
+            "type": "string"
+          },
+          "cost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the deck gives up while the package is in (e.g. two ramp pieces)."
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "checked"
+            ],
+            "description": "proposed: written down, not verified. checked: deck_check passed on the swapped list (legal, identity, bracket) for the deck in checked_hash."
+          },
+          "checked_hash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "deck_hash of the accepted deck the check was run against; a later deck change makes the check out of date."
+          },
+          "evidence": {
+            "$ref": "common.schema.json#/$defs/evidence_refs"
+          }
+        }
+      }
+    },
     "decklist": {
       "type": [
         "string",

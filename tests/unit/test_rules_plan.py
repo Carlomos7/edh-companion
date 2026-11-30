@@ -119,6 +119,17 @@ class Plan(unittest.TestCase):
         ring = [c for c in self.b("brew.json")["deck"] if c["name"] == "Sol Ring"]
         self.assertEqual(ring, [{"name": "Sol Ring", "qty": 1, "role": "ramp", "set": "sld", "collector_number": "908", "finish": "foil"}])
 
+    def test_printing_change_keeps_note_theme_and_evidence(self):
+        b = self.b("brew.json")
+        b["deck"][1].update(role="ramp", note="pet card", theme="on_theme", evidence=["fnd-1"], set="c21", collector_number="263", printing_id="p-old")
+        b["deck_hash"] = plan.hash_of(b)
+        put(os.path.join(self.d, "brew.json"), b)
+        plan.new(self.d, ["main:-Sol Ring", "main:+Sol Ring (SLD) 908 *F*"])  # no @role: the old role stays
+        self.assertEqual(plan.apply(self.d, self.lookup), 0)
+        ring = [c for c in self.b("brew.json")["deck"] if c["name"] == "Sol Ring"]
+        self.assertEqual(ring, [{"name": "Sol Ring", "role": "ramp", "note": "pet card", "theme": "on_theme", "evidence": ["fnd-1"],
+                                 "qty": 1, "set": "sld", "collector_number": "908", "finish": "foil"}])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,6 +19,11 @@ Config file: `~/.config/edh-companion/config.yaml` (optional; see the setup skil
 ## Collection (optional, one per workspace)
 `EDHCompanion/collection.json`: the player's cards, from `collection.py FILE …` (ManaBox, Moxfield, Deckbox or Archidekt CSV, or a text list). Each row resolved to `oracle_id` (+ `printing_id`, `set`, `collector_number` when the export names the printing), `finish` and `qty`; rows that didn't resolve are in `unmatched` with the row and reason. Private: never published, never copied into a page or report. Re-run the script after a new export; don't edit it by hand.
 
+Three offline commands work on saved files (no lookups):
+- `collection.py diff OLD.json NEW.json`: what a new export added, removed or changed. Keep the previous file until this has been read, so a card that silently left the export is noticed before a build relies on it.
+- `collection.py check BREW.json COLLECTION.json [--strict]`: every deck card against the collection (missing, too few copies, owned in another printing or finish). Run it whenever "only cards I own" is a rule; `--strict` when the exact printing or finish is part of the rule. Basic lands are not checked.
+- `collection.py bench PROJECT BREW_FILE COLLECTION.json`: owned cards outside this build that the project already rates (another build, a recommendation, or eligible in candidates.json). A list to read, not a list to add: check each card's text and the deck's needs first.
+
 ## Showcases (several projects in one report)
 ```text
 EDHCompanion/showcases/<name>/
@@ -114,6 +119,10 @@ Prefer EDHREC and Reddit; skip MTGGoldfish.
 ## Must include / never include
 ## Platform
 Moxfield
+## Table
+- Decks: a fast elf deck, a spell-copy commander, two stock precons
+- Habits: board wipes most games; commanders get removed on sight
+- Power: mostly precons, two upgraded decks
 ## Rules
 - R1 Strict Marvel: every card, lands included, is played in a Marvel printing.
 - R2 [b2] Bracket 2: no Game Changers.
@@ -121,6 +130,10 @@ Moxfield
 - G1 Spider-Verse creatures first; any Marvel card when it is clearly stronger.
 ```
 **Rules and Guidance.** `## Rules` lists the hard requirements an audit can fail a deck on, one per line with an id (`R1`, `R2`…, never reused); `[b2, b4]` after the id limits a rule to those variants (`main` is brew.json). `## Guidance` (`G1`…) holds preferences: they shape choices and can only ever be audit warnings. `companion.py goals-hash` hashes each rule separately (Guidance never), audits record those hashes in `subject.rule_hashes`, and each check cites the rules it verifies in `checks[].rules`, so editing one rule makes only the checks citing it out of date. Moving a rule to Guidance (or deleting it) needs a DECISIONS.md line naming the rule id; validate refuses otherwise. Older PROJECT.md files without R-ids still work: the whole file is hashed.
+
+**Table (optional).** `## Table` records the pod the deck is built for: the decks it usually faces (archetype or commander; a decklist only if the player has one), habits that change card choices (frequent wipes, heavy removal, combo, long games) and rough power. Write it only from what the player says; leave it out rather than guess. Other players are named by deck, never by person. Brew uses it for interaction, protection and swap packages; audit may cite it in composition checks as context, never as a failure.
+
+**Swap packages.** brew.json `swaps` holds side packages: small card-for-card swaps for a kind of table, each with `in` (cards, with the printing when it matters), `out` (deck card names, the same number), `when` and `status`. They are proposals outside the accepted deck: not in `deck`, not in `deck_hash`, and one package is in at a time, so each is written against the accepted deck alone. `companion.py validate` refuses a package whose counts differ, whose `out` card isn't in the deck or whose `in` card already is. `companion.py swap-list <project> <brew file> <id>` prints the swapped list; run `deck_check.py` on it at the build's bracket, and only then set `status: checked` with `checked_hash` = the deck's `deck_hash`. A later deck change makes validate flag the package until it is re-checked. Keep the side stack small (about 15 cards across all packages) and name what each package costs the deck in `cost`.
 
 **Which instruction wins:** plugin defaults < PROJECT.md Rules < a variant's own rules (`[b2]`) < a one-off instruction from the player in this conversation (do it, and ask whether to record it).
 Theme modes: **none** (best deck) · **printings** (best cards, themed printings when they exist) · **prefer** (on theme unless an approved exception) · **strict** (nothing off theme).

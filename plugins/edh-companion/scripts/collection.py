@@ -12,6 +12,16 @@ list ("1 Sol Ring (C21) 263 *F*"). Rows with a Scryfall ID or set + collector nu
 name-only rows match the card in any printing. Same printing and finish rows are added up. Rows that can't be
 resolved go to `unmatched` with the row number and why; nothing is dropped silently. One batched lookup (75 per
 request) through the shared cache. The file is the player's own data: keep it in the workspace, never publish it.
+
+Offline commands on files that already exist (no lookups):
+  collection.py diff OLD.json NEW.json            what a new export added, removed or changed (cards, counts, printings)
+  collection.py check BREW.json COLLECTION.json [--strict]
+                                                  every deck card against the collection: missing, too few copies, owned in
+                                                  another printing or finish. Basic lands are skipped. Exit 1 when a card is
+                                                  missing or short; --strict also fails on another printing or finish.
+  collection.py bench PROJECT_DIR BREW_FILE COLLECTION.json
+                                                  owned cards that are not in this build but that the project already
+                                                  rates: in another build, a recommendation, or eligible in candidates.json
 """
 import argparse, csv, io, json, os, sys, time
 
@@ -114,6 +124,126 @@ def state(card, have):
     return "other_printing"
 
 
+BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}
+
+
+def front(name):
+    return (name or "").split(" // ")[0].removeprefix("Snow-Covered ")
+
+
+def totals(doc):
+    """{card name: {"qty": n, "printings": {(set, collector_number, finish), ...}}} from a collection.json."""
+    out = {}
+    for c in (doc or {}).get("cards", []):
+        o = out.setdefault(c["name"], {"qty": 0, "printings": set()})
+        o["qty"] += c["qty"]
+        if c.get("set"):
+            o["printings"].add((c["set"], c.get("collector_number"), c.get("finish") or "nonfoil"))
+    return out
+
+
+def diff(old, new):
+    """{added, removed, changed, printings}: name-level changes between two collection.json documents."""
+    a, b = totals(old), totals(new)
+    return {"added": {n: b[n]["qty"] for n in sorted(set(b) - set(a))},
+            "removed": {n: a[n]["qty"] for n in sorted(set(a) - set(b))},
+            "changed": {n: [a[n]["qty"], b[n]["qty"]] for n in sorted(set(a) & set(b)) if a[n]["qty"] != b[n]["qty"]},
+            "printings": {n: [sorted(map(str, a[n]["printings"] - b[n]["printings"])), sorted(map(str, b[n]["printings"] - a[n]["printings"]))]
+                          for n in sorted(set(a) & set(b)) if a[n]["printings"] != b[n]["printings"]}}
+
+
+def check(brew, doc):
+    """[(card name, problem)] for a build against a collection; problem is missing, short, other_printing or other_finish.
+    Matches by oracle_id when both sides have one, else by front-face name. A collection row without a printing
+    (a name-only export) counts as owning any printing. Basic lands are skipped: most exports leave them out."""
+    by_oracle, by_name = {}, {}
+    for c in (doc or {}).get("cards", []):
+        for key, idx in ((c.get("oracle_id"), by_oracle), (front(c["name"]).lower(), by_name)):
+            if key:
+                idx.setdefault(key, []).append(c)
+    need = {}
+    for c in list((brew.get("commander") or {}).get("cards") or []) + list(brew.get("deck") or []):
+        if front(c["name"]) in BASICS:
+            continue
+        k = (c["name"], c.get("set"), c.get("collector_number"), c.get("finish") or "nonfoil")
+        need.setdefault(k, {"card": c, "qty": 0})["qty"] += c.get("qty", 1)
+    out = []
+    for (name, st, cn, finish), n in need.items():
+        rows = by_oracle.get(n["card"].get("oracle_id")) or by_name.get(front(name).lower()) or []
+        if not rows:
+            out.append((name, "missing"))
+        elif sum(r["qty"] for r in rows) < n["qty"]:
+            out.append((name, f"short: plays {n['qty']}, owns {sum(r['qty'] for r in rows)}"))
+        elif st and all(r.get("set") for r in rows):
+            same = [r for r in rows if (r["set"], str(r.get("collector_number"))) == (st.lower(), str(cn))]
+            if not same:
+                out.append((name, "other_printing: owns " + ", ".join(sorted(f"{r['set'].upper()} {r.get('collector_number')}" for r in rows))))
+            elif not any((r.get("finish") or "nonfoil") == finish for r in same):
+                out.append((name, "other_finish: owns " + ", ".join(sorted({r.get("finish") or "nonfoil" for r in same}))))
+    return out
+
+
+def bench(project, brew_name, doc):
+    """[(card name, [where the project mentions it])] for owned cards outside this build, most-mentioned first."""
+    import glob
+
+    def read(p):
+        with open(p, encoding="utf-8") as h:
+            return json.load(h)
+    brew = read(os.path.join(project, brew_name))
+    inside = {front(c["name"]) for c in brew.get("deck", [])} | {front(c["name"]) for c in (brew.get("commander") or {}).get("cards", [])}
+    where = {}
+    for bp in sorted(glob.glob(os.path.join(project, "brew*.json"))):
+        if os.path.basename(bp) != brew_name:
+            for c in read(bp).get("deck", []):
+                where.setdefault(front(c["name"]), []).append(os.path.basename(bp))
+    for r in brew.get("recommendations", []):
+        if r.get("add") and r.get("status") != "rejected":
+            where.setdefault(front(r["add"]), []).append(f"recommendation {r.get('id')} ({r.get('status')})")
+    cp = os.path.join(project, "candidates.json")
+    if os.path.exists(cp):
+        for c in read(cp).get("cards", []):
+            if c.get("verdict") == "eligible":  # needs_review is most of a collection-built pool: too noisy to list
+                where.setdefault(front(c["name"]), []).append("candidates.json (eligible)")
+    have = {front(n) for n in totals(doc)} - inside - BASICS
+    return sorted(((n, where[n]) for n in have if n in where), key=lambda x: (-len(x[1]), x[0]))
+
+
+def offline(argv):
+    def read(p):
+        with open(p, encoding="utf-8") as h:
+            return json.load(h)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    cmd, args = argv[0], [x for x in argv[1:] if x != "--strict"]
+    if cmd == "diff" and len(args) == 2:
+        d = diff(read(args[0]), read(args[1]))
+        for n, q in d["added"].items():
+            print(f"+ {q} {n}")
+        for n, q in d["removed"].items():
+            print(f"- {q} {n}")
+        for n, (a, b) in d["changed"].items():
+            print(f"~ {n}: {a} -> {b}")
+        for n, (gone, came) in d["printings"].items():
+            print(f"p {n}: gone {', '.join(gone) or 'none'}; new {', '.join(came) or 'none'}")
+        print(f"{len(d['added'])} added, {len(d['removed'])} removed, {len(d['changed'])} count changes, {len(d['printings'])} printing changes")
+        return 0
+    if cmd == "check" and len(args) == 2:
+        probs = check(read(args[0]), read(args[1]))
+        for n, w in probs:
+            print(f"{n}: {w}")
+        hard = [w for _, w in probs if w == "missing" or w.startswith("short")]
+        print(f"{len(hard)} missing or short, {len(probs) - len(hard)} in another printing or finish (basic lands not checked)")
+        return 1 if hard or ("--strict" in argv and probs) else 0
+    if cmd == "bench" and len(args) == 3:
+        rows = bench(args[0], args[1], read(args[2]))
+        for n, w in rows:
+            print(f"{n}: " + "; ".join(w))
+        print(f"{len(rows)} owned card(s) outside {args[1]} that this project already rates; read each card before proposing it")
+        return 0
+    sys.exit(__doc__)
+
+
 def build(files, s, today=None):
     rows, bad = [], []
     for f in files:
@@ -130,6 +260,8 @@ def build(files, s, today=None):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("diff", "check", "bench"):
+        sys.exit(offline(sys.argv[1:]))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+")
     ap.add_argument("--out", default="collection.json")

@@ -27,6 +27,9 @@
                                      move superseded findings to research.archive.json (ids stay reserved)
   companion.py sections <brew.json>  fingerprints of each deck line, recommendation and prose block (an audit
                                      records them in subject.sections so the next audit can be scoped)
+  companion.py swap-list <project> <brew.json> <swap id>
+                                     the decklist with one swap package applied (nothing is saved); write it to a file
+                                     and run deck_check.py on it before the package is marked checked
   companion.py audit-scope <project> [brew-<variant>.json] [--write-carry]
                                      what a re-audit must re-check since the last audit: changed items, deck-wide
                                      checks, earlier non-pass checks and a spot check; or why it must be full.
@@ -401,6 +404,7 @@ def validate(d):
             for ref in r.get("evidence", []) or []:
                 if research is not None and ref.startswith(("src-", "fnd-")) and ref not in known:
                     errors.append(f"{bp}: {r['id']}: evidence {ref} not in research.json")
+        errors += [f"{bp}: swaps: {m}" for m in swap_problems(brew)]
         if brew.get("decklist") and not os.path.exists(os.path.join(d, brew["decklist"])):
             errors.append(f"{bp}: decklist {brew['decklist']} not found")
         dp = os.path.join(d, os.path.basename(bp).replace("brew", "deck_check", 1))
@@ -445,11 +449,60 @@ def validate(d):
         gone = sorted(set((audit.get("subject") or {}).get("rule_hashes") or {}) - set(known_r))
         if gone and not all(re.search(rf"\b{r}\b", decisions_text(d)) for r in gone):
             errors.append(f"{ap}: rule(s) {', '.join(gone)} left PROJECT.md Rules without a DECISIONS.md line naming them")
+    for fp_ in sorted(glob.glob(os.path.join(d, "brew*.json")) + glob.glob(os.path.join(d, "audit*.json")) + glob.glob(os.path.join(d, "research.json"))):
+        with open(fp_, encoding="utf-8") as h:
+            found = local_paths(h.read())
+        if found:
+            notes.append(f"WARN  {os.path.basename(fp_)}: contains a local file path ({found[0]}); remove it, these files feed shared pages")
     rs = rules(d)
     if rs.get("_dupes"):
         errors.append(f"PROJECT.md: duplicate rule id(s) {', '.join(rs['_dupes'])}")
     errors += decision_problems(d)
     return errors, notes
+
+
+LOCAL_PATH = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"\s]+|(?<![\w.:/])/(?:home|Users)/[^/\"\s]+")
+
+
+def local_paths(text):
+    """Home-folder paths in a project file's text (C:\\Users\\name, /home/name, /Users/name). These files feed shared
+    pages, so a path there leaks the player's account name."""
+    return sorted(set(LOCAL_PATH.findall(text)))
+
+
+def swap_problems(brew):
+    """Errors in a brew's `swaps` (side packages the player swaps in for a kind of table): each must stand on its own
+    against the accepted deck, so the deck stays 100 cards whichever single package is in."""
+    out, deck, seen = [], {c["name"] for c in brew.get("deck", [])}, set()
+    for s in brew.get("swaps", []):
+        sid, ins = s.get("id"), [c["name"] for c in s.get("in", [])]
+        if sid in seen:
+            out.append(f"duplicate swap id {sid}")
+        seen.add(sid)
+        if len(ins) != len(s.get("out", [])):
+            out.append(f"{sid}: {len(ins)} in, {len(s.get('out', []))} out; a package swaps card for card")
+        out += [f"{sid}: out {n} is not in the deck" for n in s.get("out", []) if n not in deck]
+        out += [f"{sid}: in {n} is already in the deck" for n in ins if n in deck and n not in s.get("out", [])]
+        if s.get("status") == "checked" and s.get("checked_hash") != brew.get("deck_hash"):
+            out.append(f"{sid}: marked checked for deck {s.get('checked_hash')}, but the deck is now {brew.get('deck_hash')}; set it back to proposed or re-check")
+    return out
+
+
+def swapped(brew, sid):
+    """A copy of the brew with one swap package applied (for swap-list; never saved)."""
+    s = next((x for x in brew.get("swaps", []) if x.get("id") == sid), None)
+    if s is None:
+        sys.exit(f"no swap {sid}; this build has: {', '.join(x.get('id', '?') for x in brew.get('swaps', [])) or 'none'}")
+    b = copy.deepcopy(brew)
+    for n in s.get("out", []):
+        e = next((x for x in b["deck"] if x["name"] == n), None)
+        if e is None:
+            sys.exit(f"{sid}: out {n} is not in the deck")
+        e["qty"] -= 1
+        if e["qty"] <= 0:
+            b["deck"].remove(e)
+    b["deck"] += [dict({k: v for k, v in c.items() if k != "role"}, qty=1) for c in s.get("in", [])]
+    return b
 
 
 def decisions_text(d):
@@ -485,7 +538,7 @@ def sections(brew):
 
 
 def prose(brew):
-    """The brew's free text that restates deck facts (strategy and limitations), one string per sentence block."""
+    """The brew's free text that restates deck facts (strategy, limitations and card notes), one string per block."""
     out = []
 
     def walk(x):
@@ -496,6 +549,7 @@ def prose(brew):
                 walk(v)
     walk(brew.get("strategy"))
     walk(brew.get("limitations"))
+    walk([c.get("note") for c in brew.get("deck", [])])  # card notes quote the same numbers and go stale the same way
     return out
 
 
@@ -1046,6 +1100,10 @@ def main():
         return
     if len(sys.argv) > 2 and sys.argv[1] == "sections":
         print(json.dumps(sections(load(sys.argv[2])), indent=1, ensure_ascii=False))
+        return
+    if len(sys.argv) > 4 and sys.argv[1] == "swap-list":
+        from plan import decklist
+        print(decklist(swapped(load(os.path.join(sys.argv[2], sys.argv[3])), sys.argv[4])), end="")
         return
     if len(sys.argv) > 2 and sys.argv[1] == "audit-scope":
         args = [x for x in sys.argv[2:] if x != "--write-carry"]

@@ -2,6 +2,20 @@
 
 Players get a new version with `/plugin marketplace update edh-companion` and a restart.
 
+## 8.18.0
+Side packages, collection checks and two guards for project files.
+- **Swap packages:** brew.json `swaps` holds small card-for-card packages for a kind of table (many wipes, go-wide decks, a slower pod). They sit outside the accepted deck and its `deck_hash`.
+  - `companion.py validate` refuses a package with unequal counts, an `out` card that isn't in the deck or an `in` card that already is, and flags a `checked` package once the deck has changed.
+  - `companion.py swap-list <project> <brew file> <id>` prints the list with one package applied, for `deck_check.py`.
+  - The page lists them under the game plan as "Swap packages".
+- **Collection, offline:** `collection.py diff OLD NEW` (what a new export changed), `collection.py check BREW COLLECTION [--strict]` (missing, too few copies, another printing or finish) and `collection.py bench PROJECT BREW COLLECTION` (owned cards outside the build that another build, a recommendation or candidates.json already rates).
+- **Fix, plan.py:** cutting a card and adding it back in another printing keeps its note, theme, evidence and role. Before, the new line had only its name, role and printing.
+- **Table:** PROJECT.md `## Table` records the pod the deck is built for (decks faced, habits, power), named by deck and written only from what the player says.
+- **Guards in validate:**
+  - Card notes are linted like the rest of the prose, so a note quoting an old land count or cast-by-turn percentage is flagged.
+  - A home-folder path (`C:\Users\name`, `/home/name`, `/Users/name`) in research, brew or audit files is a warning, because those files feed shared pages.
+- 280 unit tests.
+
 ## 8.17.0
 - **One button style across the page:** every button, picker, select and search box shares the same height, 10 px corners, border, hover, press and focus. The view toggles, theme button and card viewer buttons follow it too.
   - Button classes: `.btn` (default), `.primary` (the one main action), `.ghost`, `.sm` (inside headings), `.icon` (square). `.ic-copy` adds a copy icon.

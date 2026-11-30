@@ -37,6 +37,34 @@ class Lint(unittest.TestCase):
         self.assertNotIn("34 to 36", w)  # a number about other decks isn't this deck's
 
 
+class NotesSwapsPaths(unittest.TestCase):
+    def test_card_notes_are_linted_like_prose(self):
+        b = json.loads(json.dumps(BREW))
+        b["deck"][1]["note"] = "With this in, the commander lands by turn 5 in 61% of games."
+        self.assertIn("61% by turn 5", " | ".join(co.lint_prose(b, DC)))
+
+    def test_swap_packages(self):
+        b = json.loads(json.dumps(BREW))
+        b["commander"] = {"cards": [{"name": "Krenko, Mob Boss"}]}
+        ok = {"id": "swap-wipes", "name": "Wipe-heavy table", "when": "the pod wipes a lot", "status": "proposed",
+              "in": [{"name": "Heroic Intervention", "set": "mar", "collector_number": "34", "role": "protection"}], "out": ["Raise the Palisade"]}
+        b["swaps"] = [ok]
+        self.assertEqual(co.swap_problems(b), [])
+        s = co.swapped(b, "swap-wipes")
+        self.assertEqual([c["name"] for c in s["deck"]], ["Forest", "Heroic Intervention"])
+        self.assertEqual(len(b["deck"]), 2)  # the brew itself is untouched
+        b["swaps"] = [ok, dict(ok, out=["Sol Ring", "Forest"]), dict(ok, id="swap-b", **{"in": [{"name": "Forest"}]}),
+                      dict(ok, id="swap-c", status="checked", checked_hash="old")]
+        w = " | ".join(co.swap_problems(b))
+        for frag in ("duplicate swap id swap-wipes", "1 in, 2 out", "out Sol Ring is not in the deck", "in Forest is already in the deck", "marked checked for deck old"):
+            self.assertIn(frag, w)
+
+    def test_local_paths_are_found_and_urls_are_not(self):
+        self.assertEqual(co.local_paths('{"detail": "read C:\\\\Users\\\\sam\\\\deck.json and /home/sam/x"}'), ["/home/sam", "C:\\\\Users\\\\sam"])
+        self.assertEqual(co.local_paths("see https://example.com/home/page and /Users/sam/Decks"), ["/Users/sam"])
+        self.assertEqual(co.local_paths("the home page; src/Users/x; 100/home"), [])
+
+
 class Scope(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()

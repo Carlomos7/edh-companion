@@ -103,5 +103,52 @@ class Collection(unittest.TestCase):
         self.assertEqual(col.state({"oracle_id": "o-val"}, have), "missing")
 
 
+class Offline(unittest.TestCase):
+    """diff, check and bench work on saved files only."""
+    OLD = {"cards": [{"name": "Sol Ring", "oracle_id": "o-sol", "set": "c21", "collector_number": "263", "finish": "nonfoil", "qty": 1},
+                     {"name": "Arcane Signet", "oracle_id": "o-sig", "set": "m3c", "collector_number": "283", "finish": "nonfoil", "qty": 2}]}
+    NEW = {"cards": [{"name": "Sol Ring", "oracle_id": "o-sol", "set": "sld", "collector_number": "908", "finish": "foil", "qty": 1},
+                     {"name": "Arcane Signet", "oracle_id": "o-sig", "set": "m3c", "collector_number": "283", "finish": "nonfoil", "qty": 1},
+                     {"name": "Harmonize", "oracle_id": "o-har", "set": None, "collector_number": None, "finish": "nonfoil", "qty": 1}]}
+
+    def test_diff(self):
+        d = col.diff(self.OLD, self.NEW)
+        self.assertEqual(d["added"], {"Harmonize": 1})
+        self.assertEqual(d["changed"], {"Arcane Signet": [2, 1]})
+        self.assertIn("Sol Ring", d["printings"])
+        self.assertEqual(col.diff(self.NEW, self.OLD)["removed"], {"Harmonize": 1})
+
+    def test_check(self):
+        brew = {"commander": {"cards": [{"name": "Krenko, Mob Boss", "qty": 1}]},
+                "deck": [{"name": "Sol Ring", "oracle_id": "o-sol", "set": "c21", "collector_number": "263", "qty": 1},
+                         {"name": "Arcane Signet", "set": "m3c", "collector_number": "283", "finish": "foil", "qty": 2},
+                         {"name": "Harmonize", "set": "sld", "collector_number": "7018", "qty": 1},
+                         {"name": "Snow-Covered Forest", "qty": 9}, {"name": "Mountain", "qty": 20}]}
+        got = dict(col.check(brew, self.NEW))
+        self.assertEqual(got["Krenko, Mob Boss"], "missing")
+        self.assertTrue(got["Sol Ring"].startswith("other_printing: owns SLD 908"))
+        self.assertTrue(got["Arcane Signet"].startswith("short: plays 2, owns 1"))
+        self.assertNotIn("Harmonize", got)  # a name-only collection row owns any printing
+        self.assertNotIn("Mountain", got)
+        self.assertNotIn("Snow-Covered Forest", got)
+        brew["deck"][1]["qty"] = 1
+        self.assertEqual(dict(col.check(brew, self.NEW))["Arcane Signet"], "other_finish: owns nonfoil")
+
+    def test_bench(self):
+        import json
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+
+        def put(n, x):
+            with open(os.path.join(d, n), "w", encoding="utf-8") as h:
+                json.dump(x, h)
+        put("brew-owned.json", {"commander": {"cards": [{"name": "Krenko, Mob Boss"}]}, "deck": [{"name": "Sol Ring", "qty": 1}],
+                                "recommendations": [{"id": "rec-1", "add": "Harmonize", "status": "proposed"}]})
+        put("brew.json", {"deck": [{"name": "Arcane Signet", "qty": 1}, {"name": "Harmonize", "qty": 1}, {"name": "Sol Ring", "qty": 1}]})
+        put("candidates.json", {"cards": [{"name": "Arcane Signet", "verdict": "ineligible"}]})
+        self.assertEqual(col.bench(d, "brew-owned.json", self.NEW),
+                         [("Harmonize", ["brew.json", "recommendation rec-1 (proposed)"]), ("Arcane Signet", ["brew.json"])])
+
+
 if __name__ == "__main__":
     unittest.main()

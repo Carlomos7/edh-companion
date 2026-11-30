@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from edhcore.decklist import deck_hash, parse_brew, parse_text  # noqa: E402
 
 PLAN = "PLAN.json"
+PRINTING = ("qty", "set", "collector_number", "finish", "printing_id")  # what a printing change replaces
 
 
 def load(p):
@@ -148,14 +149,21 @@ def apply(project, lookup=scryfall_lookup):
         os.makedirs(os.path.join(project, ".plan"), exist_ok=True)
         backup = os.path.join(".plan", f"{pv['brew'][:-5]}.v{b['version']}.json")
         shutil.copyfile(os.path.join(project, pv["brew"]), os.path.join(project, backup))
+        was = {}
         for c in pv["cut"]:
             e = next(x for x in b["deck"] if x["name"] == c)
+            was[c] = dict(e)
             e["qty"] -= 1
             if e["qty"] <= 0:
                 b["deck"].remove(e)
         for a in pv["add"]:
-            b["deck"].append({k: v for k, v in {"name": a["name"], "qty": 1, "role": a["role"], "set": a.get("set"),
-                              "collector_number": a.get("collector_number"), "finish": a.get("finish")}.items() if v})
+            # the same card cut and added back is a printing change: its note, theme and evidence carry over
+            old = {k: x for k, x in was.get(a["name"], {}).items() if k not in PRINTING}
+            role = old.get("role") if old and a["role"] == "flex" else a["role"]
+            b["deck"].append({**old, **{k: x for k, x in {"name": a["name"], "qty": 1, "role": role, "set": a.get("set"),
+                              "collector_number": a.get("collector_number"), "finish": a.get("finish")}.items() if x}})
+            if old.get("theme"):
+                print(f"  {v}: {a['name']} kept its theme status from the old printing; re-check it if the art decides the theme")
         b["version"] += 1
         b["deck_hash"] = hash_of(b)
         b["updated"] = datetime.date.today().isoformat()

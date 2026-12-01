@@ -140,6 +140,29 @@ video_link = views.time_url  # one link rule for every timestamp on the page
 FIN = {"foil": " *F*", "etched": " *E*"}  # Moxfield finish markers, as in export_deck.py
 
 
+def swap_packages(site, brew, cards, stats, ws, where):
+    """brew.json swaps for the page. deck_check runs on each swapped list, so the changes shown are counted, not estimated."""
+    line = lambda c, q: f"{q} {c['name']}" + (f" ({c['set'].upper()}) {c['cn']}" if c.get("set") and c.get("cn") else "") + FIN.get(c.get("finish") or "", "")
+    out = []
+    for sw in brew["swaps"]:
+        cut = [n.lower() for n in sw["out"]]
+        body = {True: [], False: []}
+        for c in cards:
+            q = c["qty"] - sum(n in (c["name"].lower(), c["name"].split(" // ")[0].lower()) for n in cut)
+            if q > 0:
+                body[bool(c["commander"])].append(line(c, q))
+        body[False] += [line({"name": x["name"], "set": x.get("set"), "cn": x.get("collector_number"), "finish": x.get("finish")}, 1) for x in sw["in"]]
+        path = os.path.join(site.tmp, f"swap-{len(os.listdir(site.tmp))}.txt")
+        with open(path, "w", encoding="utf-8") as h:
+            h.write("Commander\n" + "\n".join(body[True]) + "\n\nDeck\n" + "\n".join(body[False]) + "\n")
+        res = deck_check(path, site.tmp, ws)
+        note_unavailable(site, res, f"swap package {sw['id']} in {where}")
+        out.append(views.swap_package(sw, brew["deck_hash"], cards, stats, res, site.add_img))
+    if not site.notes:
+        site.public += [sw[k] for sw in brew["swaps"] for k in ("name", "when", "why", "cost") if sw.get(k)]  # from brew.json: never a private quote
+    return out
+
+
 def theme_setup(brews):
     """Theme pills exist only when a build has a theme policy or themed cards. Returns (site theme, label map)."""
     used = {c.get("theme") for b in brews for c in b["deck"]}
@@ -645,8 +668,6 @@ def add_project(site, ws, group_override=None, look_cands=()):
                 ("Theme exceptions", [f"{e['card']}: {e['reason']} (approved by {e['approved_by']})" for e in pol.get("exceptions", [])]),
                 ("Open theme questions", pol.get("unresolved", [])),
                 ("Alternatives considered", [f"{x['option']}: {x['why']}" for x in brew.get("alternatives", [])]),
-                ("Swap packages", [f"{x['name']} ({x['when']}): in {', '.join(c['name'] for c in x['in'])}; out {', '.join(x['out'])}"
-                                   + ("" if x["status"] == "checked" else " (not checked yet)") for x in brew.get("swaps", [])]),
                 ("Proposed cuts", [f"{r['cut']}: {r['reason']} ({r['id']}, {r['status']})" for r in brew["recommendations"]
                                    if r.get("cut") and not r.get("add") and r["status"] != "rejected"]),
                 # the theme rules explain the badges, so they always show; PROJECT.md's own words only with --include-notes
@@ -682,6 +703,8 @@ def add_project(site, ws, group_override=None, look_cands=()):
                 "archetype": st["archetype"], "audit_view": views.audit_view(audit, val),
                 "moxfield": "Commander\n" + "\n".join(lines[:ncmd]) + "\n\nDeck\n" + "\n".join(lines[ncmd:]),
                 "errors": [f"{ch['id']}: {ch['requirement']}" + (f" ({ch['detail']})" if ch.get("detail") else "") for ch in res["checks"] if ch["status"] == "fail"]}
+        if brew.get("swaps"):
+            deck["swap_packages"] = swap_packages(site, brew, cards, s, ws, where)
         g = site.group(group_override or brew.get("group") or " / ".join(cmd_names))
         if g not in used_groups:
             used_groups.append(g)
@@ -896,6 +919,7 @@ def sections(D, decks):
             ("alternative commanders in deck tabs", any(g["alts"] for g in D["groups"]), "no research.json commanders next to a build"),
             ("charts (curve, types)", bool(show["charts"] and decks), "hidden by page mode/style" if not show["charts"] else "no decks"),
             ("cards to consider", bool(show["swaps"] and any(g["swaps"] for g in D["groups"])), "hidden by page mode/style" if not show["swaps"] else "no open recommendation adds a card"),
+            ("swap packages", any(d.get("swap_packages") for d in decks), "no brew.json swaps"),
             ("audit checks", any(d["validation"].get("checks") for d in decks), "no build has a current audit"),
             ("community takes", any(d["summary"]["community"] for d in decks), "no community_opinion findings next to a build"),
             ("sources & accuracy", bool(show["sources"]), "hidden by page mode/style"),
@@ -1020,6 +1044,12 @@ def summary_md(D):
                     out += ["### Audit checks", ""] + audit_md(av)
                 if any((d.get("recs_view") or {}).get(k) for k in ("applied", "proposed", "rejected")):
                     out += ["### Recommendations", ""] + recs_md(d["recs_view"])
+                for p in d.get("swap_packages") or []:
+                    out += [f"### Swap package: {p['name']}", "", f"Use it when: {p['when']}", "",
+                            f"- In: {', '.join(c['name'] for c in p['in'])}", f"- Out: {', '.join(c['name'] for c in p['out'])}"]
+                    if p["changes"]:
+                        out.append("- Changes: " + "; ".join(f"{x['label']} {x['before']} to {x['after']}" for x in p["changes"]))
+                    out += [f"- Fails: {e}" for e in p["errors"]] + [x for x in (p.get("why"), f"Gives up: {p['cost']}" if p.get("cost") else None) if x] + [""]
                 out += ["### Decklist", "", "```text", d["moxfield"], "```", ""]
         if g["alts"]:
             out += [f"### Commanders compared ({g['title']})", ""] + commander_table(g["alts"])

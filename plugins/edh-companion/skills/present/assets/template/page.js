@@ -210,6 +210,7 @@ function renderDecks(host){
   add("sec-stats","Stats",statsSection(deck));
   add("sec-plan","Plan",planSection(deck));
   add("sec-changes","Changes",changesSection(G,c,deck));
+  add("sec-swaps","Swaps",swapSection(deck));
   if(IN_DECK)add("sec-research","Research",researchSection(deck));
   add("sec-audit","Audit",auditSection(deck));
   if((G.alts||[]).length)add("sec-alts","Alternatives",el("section",{class:"sec",id:"sec-alts","aria-labelledby":"h-alts"},el("div",{class:"sec-head"},el("h2",{id:"h-alts"},"Commanders compared"),el("p",{class:"lede"},"Alternatives from the research file, as recorded there; built ones are marked.")),commanderRows(G.alts)));
@@ -489,6 +490,27 @@ function changesSection(G,cur,deck){if(!SHOW.swaps)return null;const RV=deck.rec
  if(applied.length)sec.append(el("h3",{style:"margin-top:0"},"Applied"),el("ul",{class:"recs"},...applied.map(r=>row(r,"applied"))));
  if(proposed.length)sec.append(el("h3",{},"To decide"),el("ul",{class:"recs"},...proposed.map(r=>row(r,"proposed"))));
  if(rejected.length)sec.append(el("details",{class:"more",style:"margin-top:var(--sp-5)"},el("summary",{},el("h3",{},"Rejected"),el("span",{class:"cn"},rejected.length)),el("ul",{class:"recs"},...rejected.map(r=>row(r,"rejected")))));
+ return sec}
+/* ---------- swap packages: side cards for a kind of table; the changes come from deck_check on the swapped list ---------- */
+function swapSection(deck){const P=deck.swap_packages||[];if(!P.length)return null;
+ const sec=section("sec-swaps","Swap packages",`${plural(P.length,"side package")} for a kind of table. Bring in one at a time: the decklist above has none of them in.`);
+ const ST={checked:["pass","Checked"],stale:["warning","Deck changed since it was checked"],proposed:["unverified","Not checked yet"],fails:["fail","Fails a deck check"]};
+ const row=(c,all)=>{const open=e=>openViewer(c,all.filter(x=>x.img),e.currentTarget);
+  return el("li",{class:"rec"},IMG!=="none"&&VIEW()&&c.img?el("button",{class:"thumb",type:"button",tabindex:-1,"aria-hidden":"true",onclick:open},art(c.img,"",c.name)):el("span"),el("div",{class:"rb"},
+   el("div",{class:"rh"},VIEW()&&c.img?el("button",{type:"button",class:"name","data-img":c.img,onclick:open},c.name):el("b",{},c.name),c.gc?el("abbr",{class:"gc",title:"Game Changer"},"GC"):null,pips(c.mana)),
+   c.type?el("p",{class:"muted"},c.type):null))};
+ const side=(title,list,all)=>el("div",{},el("h4",{},`${title} (${list.length})`),el("ul",{class:"recs"},...list.map(c=>row(c,all))));
+ P.forEach(p=>{const all=[...p.in,...p.out],[st,lab]=ST[p.status]||ST.proposed;
+  sec.append(el("article",{class:"pkg",id:p.id},
+   el("div",{class:"pkg-head"},el("h3",{},p.name),statusTag(st,lab),
+    el("button",{type:"button",class:"btn sm ic-copy gcopy","aria-label":`Copy the cards coming in for ${p.name}, for Moxfield`,onclick:e=>copyText(p.in.map(moxLine).join("\n"),e.currentTarget)},"Copy")),
+   el("p",{},el("b",{},"Use it when: "),p.when),
+   el("div",{class:"pkgio"},side("In",p.in,all),side("Out",p.out,all)),
+   el("div",{},el("h4",{},"What changes"),!p.changes?el("p",{class:"note"},"Not counted: no card data for the swapped list.")
+    :p.changes.length?el("ul",{class:"pkgch"},...p.changes.map(x=>el("li",{},x.label+" ",el("b",{class:"num"},`${x.before} → ${x.after}`),el("span",{class:"sr-only"},` (from ${x.before} to ${x.after})`))))
+    :el("p",{class:"note"},"Lands, role counts and average mana value stay the same.")),
+   ...p.errors.map(e=>el("p",{},statusTag("fail","Fail")," "+e)),
+   p.why?el("p",{},p.why):null,p.cost?el("p",{class:"muted"},"Gives up: "+p.cost):null))});
  return sec}
 const moxLine=c=>`${c.qty||1} ${c.name}${c.set&&c.cn?` (${c.set.toUpperCase()}) ${c.cn}${{foil:" *F*",etched:" *E*"}[c.finish]||""}`:""}`;  // one Moxfield import line with its finish; filtered-out cards never reach it
 function copyText(t,btn){const done=()=>{if(btn.classList.contains("done"))return;const o=btn.textContent;btn.textContent="Copied";btn.classList.add("done");setTimeout(()=>{btn.textContent=o;btn.classList.remove("done")},1500)};

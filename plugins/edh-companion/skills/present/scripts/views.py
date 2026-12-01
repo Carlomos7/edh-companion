@@ -582,6 +582,48 @@ def recs_view(recs, deck_names, cites=lambda refs, text="": []):
     return out
 
 
+def swap_package(sw, deck_hash, cards, stats, res, img=lambda c: (None, None)):
+    """One brew.json swap package for the page. `res` is deck_check's result for the swapped list, so every change shown
+    is counted the same way as the deck's own stats; `cards` are the accepted deck's page rows, `stats` its deck_check stats."""
+    def index(rows):
+        out = {}
+        for c in rows:
+            out.setdefault(c["name"].lower(), c)
+            out.setdefault(c["name"].split(" // ")[0].lower(), c)
+        return out
+    by, got = index(cards), index(res.get("cards") or [])
+    ins = []
+    for x in sw["in"]:
+        row = {"name": x["name"], "qty": 1, "set": x.get("set"), "cn": x.get("collector_number"), "finish": x.get("finish")}
+        c = got.get(x["name"].lower())
+        if c:
+            f, b = img(c)
+            row.update(name=c["name"], img=f, back=b, type=c.get("type_line"), mv=int(c.get("cmc") or 0), mana=c.get("mana_cost"), set=c["set"],
+                       cn=c["collector_number"], roles=c.get("roles") or {}, gc=bool(c.get("game_changer")), artist=c.get("artist"), **card_types(c))
+        ins.append(row)
+    new, changes = res.get("stats") or {}, []
+
+    def change(label, a, b, fmt=str):
+        if a is not None and b is not None and a != b:
+            changes.append({"label": label, "before": fmt(a), "after": fmt(b)})
+    if new:
+        change("Lands", stats.get("lands"), new.get("lands"))
+        ra, rb = stats.get("roles") or {}, new.get("roles") or {}
+        for r in sorted(set(ra) | set(rb)):
+            if r != "land":
+                change(r.replace("_", " ").capitalize(), ra.get(r, 0), rb.get(r, 0))
+        change("Average mana value", stats.get("average_mv"), new.get("average_mv"), lambda v: f"{v:.2f}")
+        change("Game Changers", len(stats.get("game_changers") or []), len(new.get("game_changers") or []))
+        ca, cb = stats.get("cast_by_turn") or {}, new.get("cast_by_turn") or {}
+        t = str(ca.get("commander_mv") or "")
+        change(f"Commander cast by turn {t}", (ca.get("by_turn") or {}).get(t), (cb.get("by_turn") or {}).get(t), lambda v: f"{round(100 * v)}%")
+    errors = [ch["requirement"] + (f" ({ch['detail']})" if ch.get("detail") else "") for ch in res.get("checks") or [] if ch["status"] == "fail"]
+    stale = sw.get("status") == "checked" and sw.get("checked_hash") != deck_hash
+    return {"id": sw["id"], "name": sw["name"], "when": sw["when"], "why": sw.get("why"), "cost": sw.get("cost"),
+            "status": "fails" if errors else "stale" if stale else sw["status"], "errors": errors, "in": ins,
+            "out": [dict(by.get(n.lower()) or {"name": n, "qty": 1}) for n in sw["out"]], "changes": changes if new else None}
+
+
 # ---------- notices ----------
 def research_notices(research, brew, label=None, lists=()):
     """Honest staleness notes for research next to a deck. research.json scope.deck (the deck it was written for)

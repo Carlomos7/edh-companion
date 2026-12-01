@@ -663,5 +663,28 @@ class RealPipeline(unittest.TestCase):
             self.assertFalse([l for l in lines if l in blob])
 
 
+class SwapPackage(unittest.TestCase):
+    def test_changes_come_from_the_swapped_lists_check(self):
+        cards = [{"name": "Sol Ring", "qty": 1, "mv": 1}, {"name": "Fire // Ice", "qty": 1, "mv": 2}]
+        stats = {"lands": 36, "average_mv": 3.1, "roles": {"land": 36, "ramp": 10, "wipe": 1}, "game_changers": [],
+                 "cast_by_turn": {"commander_mv": 4, "by_turn": {"4": 0.612}}}
+        res = {"cards": [{"name": "Wrath of God", "set": "2ed", "collector_number": "46", "cmc": 4.0, "type_line": "Sorcery", "roles": {"wipe": ["x"]}}],
+               "stats": {"lands": 36, "average_mv": 3.13, "roles": {"land": 36, "ramp": 9, "wipe": 2}, "game_changers": [],
+                         "cast_by_turn": {"commander_mv": 4, "by_turn": {"4": 0.584}}},
+               "checks": [{"id": "chk-count-1", "status": "pass", "requirement": "Exactly 100 cards"}]}
+        sw = {"id": "swap-wipes", "name": "Go-wide table", "when": "token decks", "status": "checked", "checked_hash": "old",
+              "in": [{"name": "Wrath of God"}, {"name": "Unknown Card"}], "out": ["Sol Ring", "Fire"]}
+        p = views.swap_package(sw, "new", cards, stats, res, lambda c: ("f", None))
+        self.assertEqual(p["changes"], [{"label": "Ramp", "before": "10", "after": "9"}, {"label": "Wipe", "before": "1", "after": "2"},
+                                        {"label": "Average mana value", "before": "3.10", "after": "3.13"},
+                                        {"label": "Commander cast by turn 4", "before": "61%", "after": "58%"}])
+        self.assertEqual(p["status"], "stale")  # checked against an older deck
+        self.assertEqual([(c["name"], c.get("img")) for c in p["in"]], [("Wrath of God", "f"), ("Unknown Card", None)])
+        self.assertEqual([c["name"] for c in p["out"]], ["Sol Ring", "Fire // Ice"])
+        res["checks"][0]["status"] = "fail"
+        self.assertEqual(views.swap_package(sw, "old", cards, stats, res)["status"], "fails")
+        self.assertIsNone(views.swap_package(sw, "old", cards, stats, {})["changes"])  # no data: nothing estimated
+
+
 if __name__ == "__main__":
     unittest.main()

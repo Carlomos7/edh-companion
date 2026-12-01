@@ -2,6 +2,14 @@
 
 Players get a new version with `/plugin marketplace update edh-companion` and a restart.
 
+## 8.19.0
+Swap packages get their own section on the page.
+- **Page:** "Swap packages" (after Changes) shows each brew.json `swaps` package: when to use it, the cards coming in and going out with their images, and what changes in the deck (lands, role counts, average mana value, Game Changers, commander cast-by-turn).
+  - The changes are counted by running deck_check on the swapped list, never estimated. A package that fails a check there says so.
+  - Status shows as checked, not checked yet, or "deck changed since it was checked". A Copy button gives the incoming cards as Moxfield lines.
+- The plain-text line under the game plan from 8.18.0 is gone; `--mode summary` lists each package with the same changes.
+- 281 unit tests.
+
 ## 8.18.0
 Side packages, collection checks and two guards for project files.
 - **Swap packages:** brew.json `swaps` holds small card-for-card packages for a kind of table (many wipes, go-wide decks, a slower pod). They sit outside the accepted deck and its `deck_hash`.

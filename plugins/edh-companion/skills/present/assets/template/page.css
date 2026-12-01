@@ -542,3 +542,10 @@ footer.foot{max-width:var(--maxw);margin:0 auto;padding:0 var(--gutter) calc(var
 @media (max-width:599px){.pk-btn{width:100%}.pk-list,.bcmp .pk-list{left:0;right:0;width:auto;max-width:none}}
 @media (prefers-reduced-motion:reduce){.pk-caret{transition:none}}
 .pk-list .pk-name b{white-space:normal;overflow:visible}  /* full names in the list; the closed button shortens */
+/* swap packages */
+.pkg{display:grid;gap:var(--sp-3);padding:var(--sp-5) 0;border-top:1px solid var(--border);max-width:960px}
+.pkg-head{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center}
+.pkg h3,.pkg h4,.pkg p{margin:0}.pkg p{max-width:var(--prose)}
+.pkgio{display:grid;gap:var(--sp-4)}
+@media (min-width:720px){.pkgio{grid-template-columns:1fr 1fr;gap:var(--sp-6)}}
+.pkgch{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);font-size:var(--fs-sm)}

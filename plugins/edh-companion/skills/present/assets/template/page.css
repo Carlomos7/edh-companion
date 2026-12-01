@@ -549,3 +549,5 @@ footer.foot{max-width:var(--maxw);margin:0 auto;padding:0 var(--gutter) calc(var
 .pkgio{display:grid;gap:var(--sp-4)}
 @media (min-width:720px){.pkgio{grid-template-columns:1fr 1fr;gap:var(--sp-6)}}
 .pkgch{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);font-size:var(--fs-sm)}
+/* tokens */
+@media (min-width:720px){.toks{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-6);max-width:960px}}

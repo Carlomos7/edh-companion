@@ -80,6 +80,16 @@ def record(c, qty=1, commander=False, finish="nonfoil"):
     }
 
 
+def token_parts(c):
+    """Scryfall ids of the tokens this printing makes (all_parts, component "token")."""
+    return [p["id"] for p in c.get("all_parts") or [] if p.get("component") == "token" and p.get("id") != c.get("id")]
+
+
+def makes_copies(c):
+    """True when the card makes token copies of other cards: Scryfall links no token for those."""
+    return bool(re.search(r"tokens? (?:that's|that is|that are) (?:a )?cop(?:y|ies)|\bpopulate\b", oracle(c), re.I))
+
+
 def brief(c):
     """One compact line per card for terminal output (token-light): name, cost, type, identity, legality, GC, price."""
     legal = (c.get("legalities") or {}).get("commander", "?")

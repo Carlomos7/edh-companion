@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "scripts"))
 import analytics  # noqa: E402  roles, mana, simulation
-from edhcore.cards import front_type, is_land, match_name, oracle, price, prices_any, record, treatment  # noqa: E402,F401
+from edhcore.cards import front_type, is_land, makes_copies, match_name, oracle, price, prices_any, record, token_parts, treatment  # noqa: E402,F401
 from edhcore.decklist import FINISH, LINE, SECTION, deck_hash, parse_brew, parse_text  # noqa: E402,F401
 from edhcore.http import CTX, MAX_WAIT, Client, RequestError, Unavailable  # noqa: E402,F401
 from edhcore.session import RANK, Session, ident_for  # noqa: E402
@@ -47,6 +47,33 @@ def session():
     if _SESSION is None:
         _SESSION = Session()
     return _SESSION
+
+
+def tokens_for(rows, scry):
+    """(token records with `made_by`, names of cards that make token copies and have no linked token, how many tokens had no data).
+    The tokens are the ones Scryfall links to each listed printing, so a themed printing brings its own token art.
+    Tokens that play the same (name, type, power/toughness, colors, text) are listed once, in the first maker's printing."""
+    want = {}
+    for _, c in rows:
+        for tid in token_parts(c):
+            want.setdefault(tid, [])
+            if c["name"] not in want[tid]:
+                want[tid].append(c["name"])
+    ids = list(want)
+    try:
+        got = scry.collection([{"id": i} for i in ids])[0] if ids else []
+    except Exception:  # noqa: BLE001  same as the card lookup: a bad response is "no data", never a crash
+        got = [None] * len(ids)
+    out = {}
+    for tid, t in zip(ids, got):
+        if not t:
+            continue
+        face = (t.get("card_faces") or [{}])[0]
+        key = (t["name"], t.get("type_line"), t.get("power"), t.get("toughness"), "".join(t.get("colors") or face.get("colors") or []), oracle(t).strip())
+        r = out.setdefault(key, dict(record(t), power=t.get("power"), toughness=t.get("toughness"), oracle_text=oracle(t).strip(), made_by=[]))
+        r["made_by"] += [n for n in want[tid] if n not in r["made_by"]]
+    return (sorted(out.values(), key=lambda r: (-len(r["made_by"]), r["name"])), sorted({c["name"] for _, c in rows if makes_copies(c) and not token_parts(c)}),
+            sum(t is None for t in got))
 
 
 def measured(fn, *args):
@@ -309,6 +336,9 @@ def main():
         out["checks"] = [c for c in out["checks"] if c["id"] in ("chk-cards-1", "chk-printing-2")]
         return finish(out, a)
 
+    out["tokens"], out["copy_makers"], lost = tokens_for(rows, scry)
+    if lost:
+        out["unavailable"].append(f"Scryfall: no data for {lost} token(s); the token list is incomplete")
     total = sum(e["qty"] for e in entries)
     if a.deck:  # --commander alone checks eligibility, not a deck
         check("chk-count-1", "count", "Exactly 100 cards including commanders", "pass" if total == 100 else "fail", f"{total} cards")

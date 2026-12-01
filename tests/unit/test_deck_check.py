@@ -86,6 +86,24 @@ class Tokens(unittest.TestCase):
         self.assertEqual((copies, lost), (["Rite of Replication"], 1))
         self.assertEqual(dc.tokens_for([], Scry()), ([], [], 0))
 
+    def test_token_printing_from_a_preferred_set(self):
+        tok = lambda s, layout="token": {"id": s, "oracle_id": "o-beast", "name": "Beast", "set": s, "collector_number": "1", "layout": layout,
+                                         "type_line": "Token Creature — Beast", "power": "3", "toughness": "3", "colors": ["G"]}
+        rows = [({}, {"name": "Beast Within", "oracle_text": "", "all_parts": [{"component": "token", "id": "tabc"}]})]
+
+        class Scry:
+            def collection(self, idents):
+                return [tok("tabc")], [], []
+
+            def search(self, q, unique="cards"):
+                assert (q, unique) == ("oracleid:o-beast", "prints")
+                return [tok("tabc"), tok("txyz", "double_faced_token"), tok("tmsc"), tok("spm")]
+        pick = lambda prefer: [(t["set"], t.get("themed")) for t in dc.tokens_for(rows, Scry(), prefer)[0]]
+        self.assertEqual(pick([]), [("tabc", None)])
+        self.assertEqual(pick(["xyz", "msc", "spm"]), [("tmsc", True)])  # best first; a two-token card is skipped
+        self.assertEqual(pick(["abc", "msc"]), [("tabc", None)])  # already in a preferred set
+        self.assertEqual(pick(["zzz"]), [("tabc", None)])
+
 
 class Offline(unittest.TestCase):
     """main() in-process against a temp cache with no network (offline policy, fixed clock)."""

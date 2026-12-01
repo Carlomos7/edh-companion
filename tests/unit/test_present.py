@@ -563,7 +563,7 @@ class Data(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
         self.assertEqual(argv[argv.index("--project") + 1], WS)  # its research preferences decide the providers
 
-    def fake_deck_check(self, path, tmp, project, cheapest=False, cards_only=False):
+    def fake_deck_check(self, path, tmp, project, cheapest=False, cards_only=False, token_sets=()):
         """deck_check with Scryfall half down: the commander and two cards have data, the rest are unavailable."""
         self.projects.append(project)
         if cards_only:
@@ -595,7 +595,7 @@ class Data(unittest.TestCase):
         self.assertEqual(set(self.projects), {os.path.abspath(WS)})           # builds, research and swap lookups
 
     def test_build_without_card_data_is_left_out(self):
-        def fake(path, tmp, project, cheapest=False, cards_only=False):
+        def fake(path, tmp, project, cheapest=False, cards_only=False, token_sets=()):
             if path.endswith("brew-b3.json"):
                 return {"cards": [], "checks": [], "unavailable": ["Scryfall: unreachable"], "data": {"verification": "unavailable", "as_of": None}}
             return self.fake_deck_check(path, tmp, project, cheapest, cards_only)

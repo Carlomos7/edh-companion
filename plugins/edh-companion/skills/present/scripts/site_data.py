@@ -111,14 +111,15 @@ def contract_errors(ws):
     return companion.validate(ws)[0]
 
 
-def deck_check(deck_path, tmp, project, cheapest=False, cards_only=False):
+def deck_check(deck_path, tmp, project, cheapest=False, cards_only=False, token_sets=()):
     """Run deck_check.py (card facts from Scryfall, served from the shared cache) and return its JSON. `project` is the
     project folder: its research preferences decide which providers may be called.
     Exit codes 1/2 are check results, not errors. Cards it has no data for are listed in "unavailable", not fatal."""
     uv = shutil.which("uv") or sys.exit("uv not found: deck_check.py runs with `uv run --script`")
     out = os.path.join(tmp, f"check-{len(os.listdir(tmp))}.json")
     p = subprocess.run([uv, "run", "--quiet", "--script", DECK_CHECK, deck_path, "--json", out, "--no-combos", "--no-tags", "--project", project]
-                       + (["--cheapest"] if cheapest else []) + (["--cards-only"] if cards_only else []),
+                       + (["--cheapest"] if cheapest else []) + (["--cards-only"] if cards_only else [])
+                       + (["--token-sets", ",".join(token_sets)] if token_sets else []),
                        capture_output=True, text=True, encoding="utf-8")
     if not os.path.exists(out):
         sys.exit(f"deck_check.py failed on {deck_path}: {(p.stderr or p.stdout).strip()[:500]}")
@@ -147,14 +148,14 @@ def token_rows(site, res):
         f, b = site.add_img(t)
         out.append({"name": t["name"], "qty": 1, "img": f, "back": b, "type": t.get("type_line"), "text": t.get("oracle_text") or None,
                     "pt": f"{t['power']}/{t['toughness']}" if t.get("power") is not None and t.get("toughness") is not None else None,
-                    "set": t["set"], "cn": t["collector_number"], "artist": t.get("artist"), "made_by": t["made_by"]})
+                    "set": t["set"], "cn": t["collector_number"], "artist": t.get("artist"), "made_by": t["made_by"], "themed": bool(t.get("themed"))})
     return out
 
 
 TOKEN_KEY = lambda t: (t["name"], t["type"], t["pt"], t["text"])
 
 
-def swap_packages(site, brew, cards, stats, ws, where, base=None):
+def swap_packages(site, brew, cards, stats, ws, where, base=None, tsets=()):
     """brew.json swaps for the page. deck_check runs on each swapped list, so the changes shown are counted, not estimated."""
     line = lambda c, q: f"{q} {c['name']}" + (f" ({c['set'].upper()}) {c['cn']}" if c.get("set") and c.get("cn") else "") + FIN.get(c.get("finish") or "", "")
     out = []
@@ -169,7 +170,7 @@ def swap_packages(site, brew, cards, stats, ws, where, base=None):
         path = os.path.join(site.tmp, f"swap-{len(os.listdir(site.tmp))}.txt")
         with open(path, "w", encoding="utf-8") as h:
             h.write("Commander\n" + "\n".join(body[True]) + "\n\nDeck\n" + "\n".join(body[False]) + "\n")
-        res = deck_check(path, site.tmp, ws)
+        res = deck_check(path, site.tmp, ws, token_sets=tsets)
         note_unavailable(site, res, f"swap package {sw['id']} in {where}")
         p = views.swap_package(sw, brew["deck_hash"], cards, stats, res, site.add_img)
         have, makers = {TOKEN_KEY(t) for t in (base or {}).get("tokens") or []}, (base or {}).get("copy_makers") or []
@@ -610,7 +611,12 @@ def add_project(site, ws, group_override=None, look_cands=()):
     have = owned_cards(site, ws)
     for B in builds:
         brew, audit = B["brew"], B["audit"]
-        res = deck_check(B["file"], site.tmp, ws, cheapest=True)
+        n_set = {}  # the sets the deck's on-theme cards are printed in, most used first: tokens are shown from those when they can be
+        for c in brew["deck"] + brew["commander"]["cards"]:
+            if c.get("theme") == "on_theme" and c.get("set"):
+                n_set[c["set"].lower()] = n_set.get(c["set"].lower(), 0) + 1
+        tsets = sorted(n_set, key=lambda k: (-n_set[k], k))
+        res = deck_check(B["file"], site.tmp, ws, cheapest=True, token_sets=tsets)
         tiers = {t["id"]: t["label"] for t in (brew.get("theme_policy") or {}).get("tiers") or []}  # preference inside the theme
         where = os.path.basename(B["file"]) + (f" ({proj})" if proj else "")
         note_unavailable(site, res, where)
@@ -723,7 +729,7 @@ def add_project(site, ws, group_override=None, look_cands=()):
                 "errors": [f"{ch['id']}: {ch['requirement']}" + (f" ({ch['detail']})" if ch.get("detail") else "") for ch in res["checks"] if ch["status"] == "fail"]}
         deck["tokens"], deck["copy_makers"] = token_rows(site, res), res.get("copy_makers") or []
         if brew.get("swaps"):
-            deck["swap_packages"] = swap_packages(site, brew, cards, s, ws, where, deck)
+            deck["swap_packages"] = swap_packages(site, brew, cards, s, ws, where, deck, tsets)
         g = site.group(group_override or brew.get("group") or " / ".join(cmd_names))
         if g not in used_groups:
             used_groups.append(g)

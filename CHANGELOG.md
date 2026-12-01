@@ -2,6 +2,12 @@
 
 Players get a new version with `/plugin marketplace update edh-companion` and a restart.
 
+## 8.21.0
+On-theme token printings, and a viewer fix.
+- **Tokens:** `deck_check.py --token-sets a,b` (best first) shows a token in a printing from one of those sets when it has one. The page passes the sets the deck's on-theme cards are printed in, most used first, and marks such a token "On-theme printing". A deck without a theme is unchanged.
+- **Fix, page:** the card viewer printed the word "null" under the artist on pages built without the player's collection.
+- 283 unit tests.
+
 ## 8.20.0
 The page lists the tokens a deck needs.
 - **deck_check:** the result has `tokens` (each token Scryfall links to a listed printing, with `made_by`) and `copy_makers` (cards that make token copies of other cards). A token comes in the printing of the card that makes it, so themed printings bring their own token art. Tokens that play the same are listed once.

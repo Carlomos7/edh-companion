@@ -486,7 +486,7 @@ def args(**kw):
 class Privacy(unittest.TestCase):
     """Offline (deck_check mocked): shared pages leave out DECISIONS.md lines and PROJECT.md text; --include-notes adds them."""
 
-    def fake_deck_check(self, path, tmp, project, cheapest=False, cards_only=False):
+    def fake_deck_check(self, path, tmp, project, cheapest=False, cards_only=False, token_sets=()):
         if cards_only:
             return {"cards": [], "checks": [], "unavailable": [], "data": {"verification": "fresh"}}
         brew = load(path)

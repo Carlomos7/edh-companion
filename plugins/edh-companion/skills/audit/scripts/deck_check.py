@@ -49,10 +49,12 @@ def session():
     return _SESSION
 
 
-def tokens_for(rows, scry):
+def tokens_for(rows, scry, prefer=()):
     """(token records with `made_by`, names of cards that make token copies and have no linked token, how many tokens had no data).
     The tokens are the ones Scryfall links to each listed printing, so a themed printing brings its own token art.
-    Tokens that play the same (name, type, power/toughness, colors, text) are listed once, in the first maker's printing."""
+    Tokens that play the same (name, type, power/toughness, colors, text) are listed once, in the first maker's printing.
+    `prefer` is a list of set codes, best first: a token printed in one of them (or its token set, "t" + code) is shown in
+    that printing instead, marked `themed`."""
     want = {}
     for _, c in rows:
         for tid in token_parts(c):
@@ -72,6 +74,17 @@ def tokens_for(rows, scry):
         key = (t["name"], t.get("type_line"), t.get("power"), t.get("toughness"), "".join(t.get("colors") or face.get("colors") or []), oracle(t).strip())
         r = out.setdefault(key, dict(record(t), power=t.get("power"), toughness=t.get("toughness"), oracle_text=oracle(t).strip(), made_by=[]))
         r["made_by"] += [n for n in want[tid] if n not in r["made_by"]]
+    wanted = [s for x in prefer for s in ("t" + x, x)]
+    for r in out.values():
+        if not wanted or r["set"] in wanted or not r.get("oracle_id"):
+            continue
+        try:
+            prints = scry.search(f"oracleid:{r['oracle_id']}", unique="prints")
+        except Exception:  # noqa: BLE001  no answer: keep the linked printing
+            continue
+        best = min((c for c in prints if c["set"] in wanted and c.get("layout") == "token"), key=lambda c: wanted.index(c["set"]), default=None)
+        if best:
+            r.update(record(best), themed=True)
     return (sorted(out.values(), key=lambda r: (-len(r["made_by"]), r["name"])), sorted({c["name"] for _, c in rows if makes_copies(c) and not token_parts(c)}),
             sum(t is None for t in got))
 
@@ -243,6 +256,7 @@ def main():
     ap.add_argument("--commander", action="append", default=[])
     ap.add_argument("--bracket", type=int, choices=range(1, 6))
     ap.add_argument("--theme-sets", default="", help="comma-separated set codes counted as on theme (printing check)")
+    ap.add_argument("--token-sets", default="", help="comma-separated set codes, best first: show a token in a printing from one of them when it has one")
     ap.add_argument("--no-combos", action="store_true")
     ap.add_argument("--no-tags", action="store_true", help="role counts from Oracle-text rules only (skip Scryfall Tagger tags)")
     ap.add_argument("--budget", type=float, help="gameplay budget for the whole deck (USD): compared with the cheapest-printing total when --cheapest is on, else the listed total")
@@ -336,7 +350,7 @@ def main():
         out["checks"] = [c for c in out["checks"] if c["id"] in ("chk-cards-1", "chk-printing-2")]
         return finish(out, a)
 
-    out["tokens"], out["copy_makers"], lost = tokens_for(rows, scry)
+    out["tokens"], out["copy_makers"], lost = tokens_for(rows, scry, [x.strip().lower() for x in a.token_sets.split(",") if x.strip()])
     if lost:
         out["unavailable"].append(f"Scryfall: no data for {lost} token(s); the token list is incomplete")
     total = sum(e["qty"] for e in entries)

@@ -496,11 +496,11 @@ function changesSection(G,cur,deck){if(!SHOW.swaps)return null;const RV=deck.rec
 const tokName=t=>t.name+(t.pt?" "+t.pt:"");
 function tokensSection(deck){const T=deck.tokens||[],C=deck.copy_makers||[];if(!T.length&&!C.length)return null;
  const text=[...T.map(t=>`${tokName(t)} (${t.type||"token"}): ${t.made_by.join(", ")}`),...(C.length?["Token copies of other cards: "+C.join(", ")]:[])].join("\n");
- const sec=section("sec-tokens","Tokens",`${plural(T.length,"different token")} to bring for this list. Each is shown in the printing its card comes with; tokens that play the same are listed once.`,
+ const sec=section("sec-tokens","Tokens",`${plural(T.length,"different token")} to bring for this list. Each is shown in a printing from the deck's on-theme sets when it has one, otherwise in the one its card comes with. Tokens that play the same are listed once.`,
   el("button",{type:"button",class:"btn sm ic-copy gcopy","aria-label":"Copy the token list as text",onclick:e=>copyText(text,e.currentTarget)},"Copy list"));
  const row=t=>{const open=e=>openViewer(t,T.filter(x=>x.img),e.currentTarget);
   return el("li",{class:"rec"},IMG!=="none"&&VIEW()&&t.img?el("button",{class:"thumb",type:"button",tabindex:-1,"aria-hidden":"true",onclick:open},art(t.img,"",t.name)):el("span"),el("div",{class:"rb"},
-   el("div",{class:"rh"},VIEW()&&t.img?el("button",{type:"button",class:"name","data-img":t.img,onclick:open},tokName(t)):el("b",{},tokName(t)),el("span",{class:"ctag"},plural(t.made_by.length,"card"))),
+   el("div",{class:"rh"},VIEW()&&t.img?el("button",{type:"button",class:"name","data-img":t.img,onclick:open},tokName(t)):el("b",{},tokName(t)),el("span",{class:"ctag"},plural(t.made_by.length,"card")),t.themed?el("span",{class:"ctag"},"On-theme printing"):null),
    t.type?el("p",{class:"muted"},t.type):null,t.text?el("p",{},t.text):null,el("p",{class:"note"},"Made by: "+t.made_by.join(", "))))};
  if(T.length)sec.append(el("ul",{class:"recs toks"},...T.map(row)));
  if(C.length)sec.append(el("p",{class:"note",style:"margin-top:var(--sp-4);max-width:var(--prose)"},el("b",{},"Copies: "),`${C.join(", ")} ${C.length===1?"makes":"make"} token copies of other cards. No token is printed for those: bring blank tokens or spare cards.`));
@@ -684,7 +684,7 @@ function showCard(){const c=cardOf(V.list[V.i]);V.flipped=false;V.rx=V.ry=V.hx=V
  $("#vFront").setAttribute("style",artStyle(c.img));$("#vFront").setAttribute("aria-label",c.name);$("#viewer").setAttribute("aria-label",`${c.name}, card ${V.i+1} of ${V.list.length}`);
  $("#vBack").setAttribute("style",artStyle(c.back||D.default_back));
  if(V3.on)V3.show(c.img,c.back||D.default_back);
- const side=$("#vSide");side.replaceChildren(el("h3",{},c.name),c.artist?el("p",{class:"note"},"Illustrated by "+c.artist):null,c.owned?el("p",{class:"note"},{owned:"In your collection",other_printing:"In your collection (another printing)",missing:"Not in your collection"}[c.owned]):null,linkRow(c),el("p",{},el("button",{type:"button",class:"btn sm ic-copy gcopy",title:moxLine(c),onclick:e=>copyText(moxLine(c),e.currentTarget)},"Copy for Moxfield")),el("p",{},pill(c.theme)," ",statusPill(c)," ",c.rank?el("b",{},`Rank ${c.rank}${c.tier?", tier "+c.tier:""} `):"",c.pct!=null?el("span",{class:"num"},"Popularity: "+popText(c)):""));
+ const side=$("#vSide");side.replaceChildren(...[el("h3",{},c.name),c.artist?el("p",{class:"note"},"Illustrated by "+c.artist):null,c.owned?el("p",{class:"note"},{owned:"In your collection",other_printing:"In your collection (another printing)",missing:"Not in your collection"}[c.owned]):null,linkRow(c),el("p",{},el("button",{type:"button",class:"btn sm ic-copy gcopy",title:moxLine(c),onclick:e=>copyText(moxLine(c),e.currentTarget)},"Copy for Moxfield")),el("p",{},pill(c.theme)," ",statusPill(c)," ",c.rank?el("b",{},`Rank ${c.rank}${c.tier?", tier "+c.tier:""} `):"",c.pct!=null?el("span",{class:"num"},"Popularity: "+popText(c)):"")].filter(Boolean));
  if(c.type)side.append(el("p",{class:"muted"},c.type+(c.mdfc_land?" (modal double-faced: the back is a land)":"")));
  if(c.why)side.append(el("p",{},c.why));
  if(c.tradeoffs)side.append(el("p",{class:"muted"},"Trade-off: "+c.tradeoffs));

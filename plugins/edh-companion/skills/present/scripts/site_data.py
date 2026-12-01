@@ -140,7 +140,21 @@ video_link = views.time_url  # one link rule for every timestamp on the page
 FIN = {"foil": " *F*", "etched": " *E*"}  # Moxfield finish markers, as in export_deck.py
 
 
-def swap_packages(site, brew, cards, stats, ws, where):
+def token_rows(site, res):
+    """deck_check's tokens as page rows (image, type, power/toughness, text, the cards that make each)."""
+    out = []
+    for t in res.get("tokens") or []:
+        f, b = site.add_img(t)
+        out.append({"name": t["name"], "qty": 1, "img": f, "back": b, "type": t.get("type_line"), "text": t.get("oracle_text") or None,
+                    "pt": f"{t['power']}/{t['toughness']}" if t.get("power") is not None and t.get("toughness") is not None else None,
+                    "set": t["set"], "cn": t["collector_number"], "artist": t.get("artist"), "made_by": t["made_by"]})
+    return out
+
+
+TOKEN_KEY = lambda t: (t["name"], t["type"], t["pt"], t["text"])
+
+
+def swap_packages(site, brew, cards, stats, ws, where, base=None):
     """brew.json swaps for the page. deck_check runs on each swapped list, so the changes shown are counted, not estimated."""
     line = lambda c, q: f"{q} {c['name']}" + (f" ({c['set'].upper()}) {c['cn']}" if c.get("set") and c.get("cn") else "") + FIN.get(c.get("finish") or "", "")
     out = []
@@ -157,7 +171,11 @@ def swap_packages(site, brew, cards, stats, ws, where):
             h.write("Commander\n" + "\n".join(body[True]) + "\n\nDeck\n" + "\n".join(body[False]) + "\n")
         res = deck_check(path, site.tmp, ws)
         note_unavailable(site, res, f"swap package {sw['id']} in {where}")
-        out.append(views.swap_package(sw, brew["deck_hash"], cards, stats, res, site.add_img))
+        p = views.swap_package(sw, brew["deck_hash"], cards, stats, res, site.add_img)
+        have, makers = {TOKEN_KEY(t) for t in (base or {}).get("tokens") or []}, (base or {}).get("copy_makers") or []
+        p["tokens"] = [t for t in token_rows(site, res) if TOKEN_KEY(t) not in have]  # only what the package adds to the token pile
+        p["copy_makers"] = [n for n in res.get("copy_makers") or [] if n not in makers]
+        out.append(p)
     if not site.notes:
         site.public += [sw[k] for sw in brew["swaps"] for k in ("name", "when", "why", "cost") if sw.get(k)]  # from brew.json: never a private quote
     return out
@@ -703,8 +721,9 @@ def add_project(site, ws, group_override=None, look_cands=()):
                 "archetype": st["archetype"], "audit_view": views.audit_view(audit, val),
                 "moxfield": "Commander\n" + "\n".join(lines[:ncmd]) + "\n\nDeck\n" + "\n".join(lines[ncmd:]),
                 "errors": [f"{ch['id']}: {ch['requirement']}" + (f" ({ch['detail']})" if ch.get("detail") else "") for ch in res["checks"] if ch["status"] == "fail"]}
+        deck["tokens"], deck["copy_makers"] = token_rows(site, res), res.get("copy_makers") or []
         if brew.get("swaps"):
-            deck["swap_packages"] = swap_packages(site, brew, cards, s, ws, where)
+            deck["swap_packages"] = swap_packages(site, brew, cards, s, ws, where, deck)
         g = site.group(group_override or brew.get("group") or " / ".join(cmd_names))
         if g not in used_groups:
             used_groups.append(g)
@@ -919,6 +938,7 @@ def sections(D, decks):
             ("alternative commanders in deck tabs", any(g["alts"] for g in D["groups"]), "no research.json commanders next to a build"),
             ("charts (curve, types)", bool(show["charts"] and decks), "hidden by page mode/style" if not show["charts"] else "no decks"),
             ("cards to consider", bool(show["swaps"] and any(g["swaps"] for g in D["groups"])), "hidden by page mode/style" if not show["swaps"] else "no open recommendation adds a card"),
+            ("tokens", any(d.get("tokens") or d.get("copy_makers") for d in decks), "no card in a build makes a token"),
             ("swap packages", any(d.get("swap_packages") for d in decks), "no brew.json swaps"),
             ("audit checks", any(d["validation"].get("checks") for d in decks), "no build has a current audit"),
             ("community takes", any(d["summary"]["community"] for d in decks), "no community_opinion findings next to a build"),
@@ -1044,11 +1064,17 @@ def summary_md(D):
                     out += ["### Audit checks", ""] + audit_md(av)
                 if any((d.get("recs_view") or {}).get(k) for k in ("applied", "proposed", "rejected")):
                     out += ["### Recommendations", ""] + recs_md(d["recs_view"])
+                if d.get("tokens") or d.get("copy_makers"):
+                    out += ["### Tokens", ""] + [f"- {t['name']}{' ' + t['pt'] if t['pt'] else ''} ({t['type']}): made by {', '.join(t['made_by'])}" for t in d["tokens"]]
+                    out += [f"- Token copies of other cards: made by {', '.join(d['copy_makers'])}"] * bool(d["copy_makers"]) + [""]
                 for p in d.get("swap_packages") or []:
                     out += [f"### Swap package: {p['name']}", "", f"Use it when: {p['when']}", "",
                             f"- In: {', '.join(c['name'] for c in p['in'])}", f"- Out: {', '.join(c['name'] for c in p['out'])}"]
                     if p["changes"]:
                         out.append("- Changes: " + "; ".join(f"{x['label']} {x['before']} to {x['after']}" for x in p["changes"]))
+                    if p.get("tokens") or p.get("copy_makers"):
+                        out.append("- Extra tokens: " + ", ".join([t["name"] + (" " + t["pt"] if t["pt"] else "") for t in p["tokens"]]
+                                                                  + [f"copies of other cards ({n})" for n in p["copy_makers"]]))
                     out += [f"- Fails: {e}" for e in p["errors"]] + [x for x in (p.get("why"), f"Gives up: {p['cost']}" if p.get("cost") else None) if x] + [""]
                 out += ["### Decklist", "", "```text", d["moxfield"], "```", ""]
         if g["alts"]:

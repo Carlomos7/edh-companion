@@ -65,6 +65,28 @@ MOUNTAIN = {"id": "m1", "name": "Mountain", "set": "fdn", "collector_number": "2
 DECK = "Commander\n1 Krenko, Mob Boss\nDeck\n99 Mountain\n"
 
 
+class Tokens(unittest.TestCase):
+    def test_tokens_listed_once_with_their_makers(self):
+        tok = lambda i, s, text="Reach": {"id": i, "name": "Spider", "set": s, "collector_number": "1", "type_line": "Token Creature — Spider",
+                                          "power": "2", "toughness": "1", "colors": ["G"], "oracle_text": text}
+        part = lambda i: {"all_parts": [{"component": "token", "id": i}, {"component": "combo_piece", "id": "x"}]}
+        rows = [({}, dict(part("t1"), name="Spider Spawning", oracle_text="Create a Spider.")),
+                ({}, dict(part("t2"), name="Arachnogenesis", oracle_text="Create X Spiders.")),
+                ({}, dict(part("t3"), name="Other Spider", oracle_text="")),
+                ({}, dict(part("gone"), name="Lost Token Maker", oracle_text="Create a token that's a copy of it.")),
+                ({}, {"name": "Rite of Replication", "oracle_text": "Create a token that's a copy of target creature."})]
+
+        class Scry:
+            def collection(self, idents):
+                data = {"t1": tok("t1", "tspm"), "t2": tok("t2", "tmar"), "t3": tok("t3", "tmar", "Deathtouch")}
+                return [data.get(i["id"]) for i in idents], [], []
+        toks, copies, lost = dc.tokens_for(rows, Scry())
+        self.assertEqual([(t["set"], t["oracle_text"], t["made_by"]) for t in toks],
+                         [("tspm", "Reach", ["Spider Spawning", "Arachnogenesis"]), ("tmar", "Deathtouch", ["Other Spider"])])
+        self.assertEqual((copies, lost), (["Rite of Replication"], 1))
+        self.assertEqual(dc.tokens_for([], Scry()), ([], [], 0))
+
+
 class Offline(unittest.TestCase):
     """main() in-process against a temp cache with no network (offline policy, fixed clock)."""
 

@@ -207,6 +207,7 @@ function renderDecks(host){
   const add=(id,label,node)=>{if(node){secs.push([id,label]);parts.push(node)}};
   if(other)add("sec-diff","Differences",diffSection(deck,other));
   add("sec-cards","Cards",deckList(deck));
+  add("sec-tokens","Tokens",tokensSection(deck));
   add("sec-stats","Stats",statsSection(deck));
   add("sec-plan","Plan",planSection(deck));
   add("sec-changes","Changes",changesSection(G,c,deck));
@@ -491,6 +492,19 @@ function changesSection(G,cur,deck){if(!SHOW.swaps)return null;const RV=deck.rec
  if(proposed.length)sec.append(el("h3",{},"To decide"),el("ul",{class:"recs"},...proposed.map(r=>row(r,"proposed"))));
  if(rejected.length)sec.append(el("details",{class:"more",style:"margin-top:var(--sp-5)"},el("summary",{},el("h3",{},"Rejected"),el("span",{class:"cn"},rejected.length)),el("ul",{class:"recs"},...rejected.map(r=>row(r,"rejected")))));
  return sec}
+/* ---------- tokens: what to bring to the table, in the printing each card comes with ---------- */
+const tokName=t=>t.name+(t.pt?" "+t.pt:"");
+function tokensSection(deck){const T=deck.tokens||[],C=deck.copy_makers||[];if(!T.length&&!C.length)return null;
+ const text=[...T.map(t=>`${tokName(t)} (${t.type||"token"}): ${t.made_by.join(", ")}`),...(C.length?["Token copies of other cards: "+C.join(", ")]:[])].join("\n");
+ const sec=section("sec-tokens","Tokens",`${plural(T.length,"different token")} to bring for this list. Each is shown in the printing its card comes with; tokens that play the same are listed once.`,
+  el("button",{type:"button",class:"btn sm ic-copy gcopy","aria-label":"Copy the token list as text",onclick:e=>copyText(text,e.currentTarget)},"Copy list"));
+ const row=t=>{const open=e=>openViewer(t,T.filter(x=>x.img),e.currentTarget);
+  return el("li",{class:"rec"},IMG!=="none"&&VIEW()&&t.img?el("button",{class:"thumb",type:"button",tabindex:-1,"aria-hidden":"true",onclick:open},art(t.img,"",t.name)):el("span"),el("div",{class:"rb"},
+   el("div",{class:"rh"},VIEW()&&t.img?el("button",{type:"button",class:"name","data-img":t.img,onclick:open},tokName(t)):el("b",{},tokName(t)),el("span",{class:"ctag"},plural(t.made_by.length,"card"))),
+   t.type?el("p",{class:"muted"},t.type):null,t.text?el("p",{},t.text):null,el("p",{class:"note"},"Made by: "+t.made_by.join(", "))))};
+ if(T.length)sec.append(el("ul",{class:"recs toks"},...T.map(row)));
+ if(C.length)sec.append(el("p",{class:"note",style:"margin-top:var(--sp-4);max-width:var(--prose)"},el("b",{},"Copies: "),`${C.join(", ")} ${C.length===1?"makes":"make"} token copies of other cards. No token is printed for those: bring blank tokens or spare cards.`));
+ return sec}
 /* ---------- swap packages: side cards for a kind of table; the changes come from deck_check on the swapped list ---------- */
 function swapSection(deck){const P=deck.swap_packages||[];if(!P.length)return null;
  const sec=section("sec-swaps","Swap packages",`${plural(P.length,"side package")} for a kind of table. Bring in one at a time: the decklist above has none of them in.`);
@@ -509,6 +523,7 @@ function swapSection(deck){const P=deck.swap_packages||[];if(!P.length)return nu
    el("div",{},el("h4",{},"What changes"),!p.changes?el("p",{class:"note"},"Not counted: no card data for the swapped list.")
     :p.changes.length?el("ul",{class:"pkgch"},...p.changes.map(x=>el("li",{},x.label+" ",el("b",{class:"num"},`${x.before} → ${x.after}`),el("span",{class:"sr-only"},` (from ${x.before} to ${x.after})`))))
     :el("p",{class:"note"},"Lands, role counts and average mana value stay the same.")),
+   (p.tokens||[]).length||(p.copy_makers||[]).length?el("p",{},el("b",{},"Extra tokens to bring: "),[...(p.tokens||[]).map(tokName),...(p.copy_makers||[]).map(n=>`copies of other cards (${n})`)].join(", ")):null,
    ...p.errors.map(e=>el("p",{},statusTag("fail","Fail")," "+e)),
    p.why?el("p",{},p.why):null,p.cost?el("p",{class:"muted"},"Gives up: "+p.cost):null))});
  return sec}

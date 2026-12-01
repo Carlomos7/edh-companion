@@ -2,6 +2,13 @@
 
 Players get a new version with `/plugin marketplace update edh-companion` and a restart.
 
+## 8.20.0
+The page lists the tokens a deck needs.
+- **deck_check:** the result has `tokens` (each token Scryfall links to a listed printing, with `made_by`) and `copy_makers` (cards that make token copies of other cards). A token comes in the printing of the card that makes it, so themed printings bring their own token art. Tokens that play the same are listed once.
+- **Page:** a "Tokens" section after the decklist: image, power and toughness, type, text and the cards that make each one, a note for copy effects, and a button that copies the list as text. Each swap package names the extra tokens it adds.
+- `--mode summary` lists the same.
+- 282 unit tests.
+
 ## 8.19.0
 Swap packages get their own section on the page.
 - **Page:** "Swap packages" (after Changes) shows each brew.json `swaps` package: when to use it, the cards coming in and going out with their images, and what changes in the deck (lands, role counts, average mana value, Game Changers, commander cast-by-turn).
